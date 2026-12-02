@@ -116,11 +116,18 @@ def chunks(include_versioned=False):
                              text=f"[{tag}] {title}\n{p.strip()}") for p in split(body)]
     return out
 
+ITALIAN_STOP_WORDS = {
+    "il", "lo", "la", "gli", "le", "un", "uno", "una", "di", "da", "tra", "fra",
+    "del", "dello", "della", "dei", "degli", "delle", "al", "allo", "alla", "agli", "alle",
+    "nel", "nello", "nella", "nei", "negli", "nelle", "che", "non", "come", "cosa",
+    "qual", "quale", "quali", "quando", "dove", "chi", "cui", "ed",
+}
+STOP_WORDS = ENGLISH_STOP_WORDS | ITALIAN_STOP_WORDS
 
 def tokens(s):
     out = []
     for w in re.findall(r"[a-zA-ZÀ-ÿ_][a-zA-ZÀ-ÿ0-9_]+", s.lower()):
-        if w in ENGLISH_STOP_WORDS:
+        if w in STOP_WORDS:
             continue
         if w == "requests":
             out.append("requests")

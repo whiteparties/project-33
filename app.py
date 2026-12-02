@@ -5,9 +5,12 @@ import streamlit as st
 
 import ingest, rag
 
-st.set_page_config(page_title="Multi-file & Semantic Search", layout="wide")
-st.title("Assistente RAG")
-st.caption("Carica documenti reali (.pdf, .docx, .md, .txt, .rst) su qualsiasi argomento. Scegli tra ricerca lessicale (TF-IDF), semantica (Embeddings) o ibrida.")
+st.set_page_config(page_title="RAG Affidabile - Multi-file & Semantic Search", layout="wide")
+st.title("Assistente RAG Affidabile")
+st.caption(
+    "Carica documenti reali (.pdf, .docx, .md, .txt, .rst) su qualsiasi argomento. "
+    "Rileva automaticamente le versioni obsolete, chiarisce le ambiguità e si astiene fuori tema."
+)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -15,7 +18,10 @@ if "pending_q" not in st.session_state:
     st.session_state.pending_q = None
 if "index_cache" not in st.session_state:
     st.session_state.index_cache = (None, None)
+if "resolved_meta" not in st.session_state:
+    st.session_state.resolved_meta = []
 
+# --- SIDEBAR: caricamento file e impostazioni ---
 with st.sidebar:
     st.header("1. Documenti reali")
     uploaded = st.file_uploader(
@@ -29,12 +35,32 @@ with st.sidebar:
         st.subheader("Metadati per file")
         for f in uploaded:
             with st.expander(f"{f.name}", expanded=False):
-                topic = st.text_input("Argomento / Etichetta", value=f.name.rsplit(".", 1)[0], key=f"topic_{f.name}")
-                status_label = st.selectbox("Stato", ["Aggiornato (current)", "Obsoleto (outdated)"], key=f"status_{f.name}")
-                year = st.text_input("Anno o versione (opzionale)", value="", placeholder="es. 2025", key=f"year_{f.name}")
+                topic = st.text_input(
+                    "Argomento / Etichetta",
+                    value=f.name.rsplit(".", 1)[0],
+                    key=f"topic_{f.name}",
+                )
+                status_label = st.selectbox(
+                    "Stato",
+                    ["Auto (rileva da nome/testo)", "Aggiornato (current)", "Obsoleto (outdated)"],
+                    key=f"status_{f.name}",
+                )
+                year = st.text_input(
+                    "Anno o versione (opzionale)",
+                    value="",
+                    placeholder="es. 2025",
+                    key=f"year_{f.name}",
+                )
+                status_val = (
+                    "auto" if status_label.startswith("Auto")
+                    else ("outdated" if "Obsoleto" in status_label else "current")
+                )
                 file_items.append(dict(
-                    name=f.name, data=f.getvalue(), topic=topic,
-                    status="outdated" if "Obsoleto" in status_label else "current", year=year,
+                    name=f.name,
+                    data=f.getvalue(),
+                    topic=topic,
+                    status=status_val,
+                    year=year,
                 ))
 
     include_builtin = st.checkbox("Includi docs di esempio (requests/Flask)", value=not bool(uploaded))
@@ -46,14 +72,22 @@ with st.sidebar:
         "Strategia di recupero",
         options=["tfidf", "embed", "hybrid"],
         index=1 if (rag.OPENAI and not mock_mode) else 0,
-        format_func=lambda x: {"tfidf": "TF-IDF (lessicale)", "embed": "Embeddings (semantico)", "hybrid": "Hybrid (0.65 sem + 0.35 lex)"}[x],
+        format_func=lambda x: {
+            "tfidf": "TF-IDF (lessicale)",
+            "embed": "Embeddings (semantico)",
+            "hybrid": "Hybrid (0.65 sem + 0.35 lex)",
+        }[x],
         disabled=mock_mode,
     )
     k = st.slider("Passaggi recuperati (k)", min_value=2, max_value=10, value=5)
     default_thresh = 0.22 if retriever == "embed" else (0.16 if retriever == "hybrid" else 0.03)
     min_score = st.slider(
         "Soglia minima pertinenza (astensione)",
-        min_value=0.0, max_value=0.50, value=default_thresh, step=0.01,
+        min_value=0.0,
+        max_value=0.50,
+        value=default_thresh,
+        step=0.01,
+        key=f"min_score_{retriever}",
         help="Sotto questa soglia l'agente si astiene senza inventare risposte.",
     )
 
@@ -64,6 +98,7 @@ with st.sidebar:
 
 rag.MOCK = mock_mode
 
+# --- INDICIZZAZIONE (ricalcolata solo se cambiano file o impostazioni) ---
 sig_hasher = hashlib.md5()
 for it in file_items:
     sig_hasher.update(f"{it['name']}|{len(it['data'])}|{it['topic']}|{it['status']}|{it['year']}".encode())
@@ -71,9 +106,10 @@ sig_hasher.update(f"{include_builtin}|{include_versioned}|{retriever}|{mock_mode
 sig = sig_hasher.hexdigest()
 
 if st.session_state.index_cache[0] != sig:
-    with st.spinner("Estrazione testo e indicizzazione..."):
+    with st.spinner("Estrazione testo, analisi versioni e indicizzazione..."):
         try:
-            custom_chunks = ingest.load_uploaded_items(file_items) if file_items else []
+            resolved_meta = ingest.resolve_items(file_items) if file_items else []
+            custom_chunks = [c for r in resolved_meta for c in ingest.chunk_resolved(r)]
             idx = rag.Index(
                 include_versioned=include_versioned,
                 include_builtin=include_builtin,
@@ -81,6 +117,7 @@ if st.session_state.index_cache[0] != sig:
                 retriever=retriever,
                 min_score=min_score,
             )
+            st.session_state.resolved_meta = resolved_meta
             st.session_state.index_cache = (sig, idx)
         except Exception as exc:
             st.error(f"Errore durante l'indicizzazione: {exc}")
@@ -90,7 +127,11 @@ else:
     idx.min_score = min_score
 
 st.sidebar.success(f"Blocchi indicizzati: {len(idx.c)} | Retriever: {idx.retriever}")
+for r in st.session_state.get("resolved_meta", []):
+    yr = f" ({r['year']})" if r.get("year") else ""
+    st.sidebar.caption(f"• {r['name']} → **{r['status'].upper()}**{yr}")
 
+# --- CRONOLOGIA CHAT ---
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         if msg.get("notice"):
@@ -102,6 +143,7 @@ for msg in st.session_state.messages:
                     st.markdown(f"**{chunk['file']}** (`{chunk['lib']}` | `{chunk['status']}`) — score: `{score:.3f}`")
                     st.caption(chunk["text"][:450] + ("..." if len(chunk["text"]) > 450 else ""))
 
+# --- GESTIONE NUOVA DOMANDA ---
 prompt = st.chat_input("Fai una domanda sui documenti caricati...")
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
@@ -114,11 +156,17 @@ if prompt:
             st.markdown(ans)
             st.session_state.messages.append({"role": "assistant", "content": ans})
         elif st.session_state.pending_q:
-            full_q = f"{st.session_state.pending_q} {prompt}".strip()
+            # Secondo turno: risposta al chiarimento
+            orig_q = st.session_state.pending_q
+            full_q = f"{orig_q} {prompt}".strip()
             st.session_state.pending_q = None
             with st.spinner("Ricerca mirata e generazione risposta..."):
                 scored = idx.search_with_scores(full_q, k=k)
-                ans = rag.generate(full_q, [c for c, _ in scored], system=rag.SYSTEM_GENERAL)
+                ps = [c for c, _ in scored]
+                if hasattr(rag, "ANSWER_CLARIFIED"):
+                    ans = rag.llm(rag.ANSWER_CLARIFIED.format(ctx=rag.ctx(ps), q=orig_q, reply=prompt), system=rag.SYSTEM_GENERAL)
+                else:
+                    ans = rag.generate(full_q, ps, system=rag.SYSTEM_GENERAL)
             st.markdown(ans)
             with st.expander("Fonti e punteggi"):
                 for chunk, score in scored:
@@ -126,6 +174,7 @@ if prompt:
                     st.caption(chunk["text"][:450] + ("..." if len(chunk["text"]) > 450 else ""))
             st.session_state.messages.append({"role": "assistant", "content": ans, "sources": scored})
         else:
+            # Primo turno: recupero + decisione (answer / clarify / outdated / abstain)
             with st.spinner("Ricerca e valutazione affidabilità..."):
                 scored = idx.search_with_scores(prompt, k=k)
                 top_score = scored[0][1] if scored else 0.0
@@ -146,7 +195,7 @@ if prompt:
                         st.session_state.messages.append({"role": "assistant", "content": ans, "sources": scored})
 
                     elif action == "outdated":
-                        reason = d.get("outdated_reason") or "Documento obsoleto in conflitto con uno più recente."
+                        reason = d.get("outdated_reason") or "Documento obsoleto rilevato."
                         notice = f"Informazione obsoleta rilevata: {reason}"
                         st.warning(notice)
                         scored_cur = idx.search_with_scores(prompt, k=k, status="current")

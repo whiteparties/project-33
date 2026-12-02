@@ -1,415 +1,160 @@
 n,question,the user means,answer,correct for this meaning? (y/n)
-1,How do I send data in a POST request?,I mean a JSON body.,"To send data in a POST request using the `requests` library, you can use the `data` argument for form-encoded data or the `json` argument for JSON-encoded data.
-
-### Example of sending form-encoded data:
-```python
-import requests
-
-payload = {'key1': 'value1', 'key2': 'value2'}
-r = requests.post('https://httpbin.org/post', data=payload)
-print(r.text)
-```
-
-### Example of sending JSON-encoded data:
-```python
-import requests
-
-payload = {'some': 'data'}
-r = requests.post('https://api.github.com/some/endpoint', json=payload)
-print(r.text)
-```
-
-In the first example, the data is sent as form-encoded, while in the second example, it is sent as JSON.",y
-2,How do I pass parameters?,I mean parameters in the body of a POST.,"To pass parameters in the body of a POST request using the `requests` library, you can use the `data` parameter for form-encoded data or the `json` parameter for JSON-encoded data. 
-
-Here's a concise example using the `json` parameter:
+1,"In Pydantic, how do I define a field validation method using @validator?","(current API, warn if outdated)","In Pydantic, the older method of defining a field validation using `@validator` has been superseded. You should now use `@field_validator` (paired with `@classmethod`).",
+2,"In Pandas, should I rely on chained assignment and SettingWithCopyWarning?","(current API, warn if outdated)","No, you should not rely on chained assignment and SettingWithCopyWarning in Pandas. In Pandas 3.0, chained assignment raises a `ChainedAssignmentError`, and it is recommended to update values in a single `.loc[...]` operation. For example, instead of using:
 
 ```python
-import requests
-
-url = 'https://api.github.com/some/endpoint'
-payload = {'some': 'data'}
-
-r = requests.post(url, json=payload)
+df[df[""a""] > 0][""b""] = 1
 ```
 
-This automatically sets the `Content-Type` header to `application/json`. If you use the `data` parameter instead, you would need to manually encode the payload and set the header.",y
-3,How do I use query parameters?,I mean reading the query string in a Flask view.,"### Using Query Parameters with Requests
+You should use:
 
-You can send query parameters in a URL using the `params` keyword argument in the `requests.get()` method. This allows you to provide the parameters as a dictionary of key/value pairs.
+```python
+df.loc[df[""a""] > 0, ""b""] = 1
+```",
+3,"In Pandas, should I rely on chained assignment and SettingWithCopyWarning?","(current API, warn if outdated)","### Chained Assignment in Pandas 1.x
+In Pandas 1.x, relying on chained assignment can lead to issues. Using chained indexing like `df[df[""a""] > 0][""b""] = 1` triggers a `SettingWithCopyWarning`, which may result in silent failures or unintended mutations of a copy.
 
 **Example:**
 ```python
-payload = {'key1': 'value1', 'key2': 'value2'}
-r = requests.get('https://httpbin.org/get', params=payload)
-print(r.url)  # Output: https://httpbin.org/get?key2=value2&key1=value1
+# This may trigger SettingWithCopyWarning in Pandas 1.x
+df[df[""a""] > 0][""b""] = 1
 ```
 
-### Using Query Parameters with Flask
-
-In Flask, you can build URLs with query parameters using the `url_for` function. This function allows you to specify the function name and any variable parts of the URL, while unknown variable parts are appended as query parameters.
+### Chained Assignment in Pandas 3.0
+In Pandas 3.0, chained assignment is not recommended as it raises a `ChainedAssignmentError`. Instead, you should always update values in a single `.loc[...]` operation.
 
 **Example:**
 ```python
-from flask import url_for
+# Recommended way in Pandas 3.0
+df.loc[df[""a""] > 0, ""b""] = 1
+``` 
 
-@app.route('/')
-def index():
-    return 'index'
-
-@app.route('/login')
-def login():
-    return 'login'
-
-# Building a URL with query parameters
-url = url_for('login', next='home')
-print(url)  # Output: /login?next=home
-```",n
-4,"In Flask, how do I load config values from prefixed environment variables?",(the question is explicit),"### Loading Config Values from Prefixed Environment Variables
-
-**1. Basic Loading from Environment Variables:**
-You can load configuration values from environment variables that start with a specific prefix using the `from_prefixed_env` method. By default, the prefix is `FLASK_`.
+### Conclusion
+You should not rely on chained assignment in either version of Pandas. In Pandas 1.x, it can lead to warnings and potential issues, while in Pandas 3.0, it raises an error. Always use `.loc[...]` for assignments.",
+4,"In SQLAlchemy 2.0, how do I load a row by primary key using session.get?",(the question is explicit),"In SQLAlchemy 2.0, you can load a row by primary key using `session.get()` by passing the model class and the primary key value. For example:
 
 ```python
-app.config.from_prefixed_env()
-app.config[""SECRET_KEY""]  # Access the value set in the environment variable
+user = session.get(User, 5)
 ```
 
-**2. Setting Environment Variables:**
-Before starting the Flask server, you can set the environment variables in your shell. Here’s how to do it in different shells:
-
-- **Bash:**
-  ```bash
-  export FLASK_SECRET_KEY=""5f352379324c22463451387a0aec5d2f""
-  export FLASK_MAIL_ENABLED=false
-  flask run
-  ```
-
-- **Fish:**
-  ```fish
-  set -x FLASK_SECRET_KEY ""5f352379324c22463451387a0aec5d2f""
-  set -x FLASK_MAIL_ENABLED false
-  flask run
-  ```
-
-- **CMD:**
-  ```cmd
-  set FLASK_SECRET_KEY=""5f352379324c22463451387a0aec5d2f""
-  set FLASK_MAIL_ENABLED=false
-  flask run
-  ```
-
-- **Powershell:**
-  ```powershell
-  $env:FLASK_SECRET_KEY = ""5f352379324c22463451387a0aec5d2f""
-  $env:FLASK_MAIL_ENABLED = ""false""
-  flask run
-  ```
-
-**3. Nested Configuration Keys:**
-You can also set keys in nested dictionaries by separating the keys with double underscores (`__`). For example:
-
-```bash
-export FLASK_MYAPI__credentials__username=user123
-```
-
-Then, you can access it in your Flask app like this:
+This retrieves the `User` instance with a primary key of `5`.",
+5,"In Python, how do I get the current UTC timestamp using datetime.utcnow()?","(current API, warn if outdated)","### Naive UTC Timestamp (Outdated)
+You can obtain the current UTC time as a naive `datetime` object using `datetime.utcnow()`. However, this method is outdated and deprecated in Python 3.12.
 
 ```python
-app.config[""MYAPI""][""credentials""][""username""]  # Is ""user123""
+from datetime import datetime
+
+# Deprecated method
+current_utc_time = datetime.utcnow()
 ```
 
-### Summary
-To load configuration values from prefixed environment variables in Flask, use `app.config.from_prefixed_env()` after setting the environment variables in your shell. You can also create nested configurations using double underscores in the environment variable names.",y
-5,How do I store information between requests?,I mean one-time messages shown on the next page.,"### Using Flask Sessions
-You can store information specific to a user between requests using Flask sessions. This is implemented on top of cookies and requires setting a secret key for security.
-
-**Example:**
-```python
-from flask import session
-
-# Set the secret key to some random bytes. Keep this really secret!
-app.secret_key = b'_5#y2L""F4Q8z\n\xec]/'
-
-@app.route('/')
-def index():
-    if 'username' in session:
-        return f'Logged in as {session[""username""]}'
-    return 'You are not logged in'
-
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        session['username'] = request.form['username']
-        return redirect(url_for('index'))
-    return '''
-        <form method=""post"">
-            <p><input type=text name=username>
-            <p><input type=submit value=Login>
-        </form>
-    '''
-
-@app.route('/logout')
-def logout():
-    session.pop('username', None)
-    return redirect(url_for('index'))
-```
-
-### Using Request Data
-If you want to temporarily store information during a single request, you can use the `request` object to access form data or other request data.
-
-**Example:**
-```python
-from flask import request
-
-@app.route(""/login"", methods=[""GET"", ""POST""])
-def login():
-    error = None
-    if request.method == ""POST"":
-        if valid_login(request.form[""username""], request.form[""password""]):
-            return store_login(request.form[""username""])
-        else:
-            error = ""Invalid username or password""
-```
-
-In this case, the information is not stored between requests but is processed during the current request.",n
-6,How do I work with JSON?,I mean reading a JSON response from a requests call.,"To work with JSON in Python using the `requests` library, you can use the `r.json()` method to decode JSON responses. However, be aware that if the response contains invalid JSON or has a status code like 204 (No Content), it will raise a `requests.exceptions.JSONDecodeError`. Always check the response status with `r.raise_for_status()` or `r.status_code` before calling `r.json()`.
-
-Here's a simple example of making a GET request and handling JSON:
+### Timezone-aware UTC Datetime (Current)
+The recommended way to get the current UTC timestamp is to use `datetime.now(timezone.utc)` or `datetime.now(datetime.UTC)`, as `datetime.utcnow()` is scheduled for removal.
 
 ```python
-import requests
+from datetime import datetime, timezone
 
-r = requests.get('https://api.github.com/events')
-if r.status_code == requests.codes.ok:
-    data = r.json()  # Decode JSON response
-    print(data)
+# Recommended method
+current_utc_time = datetime.now(timezone.utc)
+```",
+6,"In Python 3.12+, how do I get a timezone-aware UTC time using datetime.now?",(the question is explicit),"In Python 3.12+, you can get a timezone-aware UTC time using `datetime.now(timezone.utc)` or `datetime.now(datetime.UTC)`. Here is a short example:
+
+```python
+from datetime import datetime, timezone
+
+utc_time = datetime.now(timezone.utc)
+print(utc_time)
+```",
+7,"In SQLAlchemy, how do I join a relationship using a string name like .join('addresses')?","(current API, warn if outdated)","### Legacy Method (Outdated)
+In older versions of SQLAlchemy, you could join a relationship using a string name like `.join('addresses')`. Here’s how you would do it:
+
+```python
+session.query(User).join(""addresses"")
 ```
 
-In Flask, you can easily return JSON responses from your API views by returning a dictionary or list, which Flask will automatically convert to JSON. Here's an example:
+### Current Method (SQLAlchemy 2.0)
+In SQLAlchemy 2.0 and later, string names in `.join()` have been removed. Instead, you should use the mapped attribute directly. Here’s the updated way to join:
+
+```python
+select(User).join(User.addresses)
+```",
+8,"In the modern OpenAI Python SDK, how do I generate text with client.responses.create?",(the question is explicit),"### Generating Text with `client.responses.create`
+
+To generate text using the modern OpenAI Python SDK, you can use the `client.responses.create` method. Here’s how you can do it:
+
+```python
+from openai import OpenAI
+
+client = OpenAI()
+response = client.responses.create(model=""your-model-name"", input=""Your input text here"")
+output_text = response.output_text
+print(output_text)
+```
+
+### Generating Text with `client.chat.completions.create`
+
+Alternatively, you can generate text using the `client.chat.completions.create` method for chat completions:
+
+```python
+from openai import OpenAI
+
+client = OpenAI()
+response = client.chat.completions.create(model=""your-model-name"", messages=[{""role"": ""user"", ""content"": ""Your input text here""}])
+output_text = response.choices[0].message['content']
+print(output_text)
+``` 
+
+In both examples, replace `""your-model-name""` and `""Your input text here""` with the appropriate model and input text you wish to use.",
+9,"In Pandas, should I rely on chained assignment and SettingWithCopyWarning?","(current API, warn if outdated)","In Pandas 3.0, you should not rely on chained assignment or `SettingWithCopyWarning`, as it has been removed. Instead, always update values in a single `.loc[...]` operation to avoid `ChainedAssignmentError`.",
+10,"In Python packaging, how do I read a package's installed version using pkg_resources?","(current API, warn if outdated)","In Python packaging, you should **not** use `pkg_resources` to read a package's installed version, as it is deprecated and removed in setuptools 81+. Instead, use `importlib.metadata.version(""flask"")` from the standard library.",
+11,"In Pydantic, how do I validate a plain dictionary into a model with parse_obj?","(current API, warn if outdated)","In Pydantic, the method `parse_obj` has been replaced by `User.model_validate(data)`. Please use `model_validate` instead of `parse_obj` for validating a plain dictionary into a model.",
+12,"In Pandas 2.0+, how do I concatenate two DataFrames using pd.concat?",(the question is explicit),"In Pandas 2.0+, you can concatenate two DataFrames using `pd.concat()`. Here’s an example:
+
+```python
+import pandas as pd
+
+df1 = pd.DataFrame({'A': [1, 2], 'B': [3, 4]})
+df2 = pd.DataFrame({'A': [5, 6], 'B': [7, 8]})
+
+result = pd.concat([df1, df2], ignore_index=True)
+```
+
+This will concatenate `df1` and `df2` while ignoring the index.",
+13,"In Pandas, how do I append rows from one DataFrame to another using df.append()?","(current API, warn if outdated)","In Pandas, `df.append()` has been removed in version 2.0. Instead, you should use `pd.concat()` to append rows from one DataFrame to another. Here’s an example:
+
+```python
+pd.concat([df1, df2], ignore_index=True)
+```",
+14,"With the OpenAI Python SDK, how do I call openai.ChatCompletion.create()?","(current API, warn if outdated)","The `openai.ChatCompletion.create()` function was removed in version 1.0 of the OpenAI Python SDK. Instead, you should instantiate a client using `client = OpenAI()` and use the Responses API or the Chat Completions API. 
+
+For example, you can use:
+
+```python
+response = client.chat.completions.create(model=""gpt-3.5-turbo"", messages=[...])
+```
+
+or 
+
+```python
+response = client.responses.create(model=..., input=...)
+```
+
+To access the output text, use `response.output_text`.",
+15,"In Flask 3.x, how do I configure JSON key sorting using app.json?",(the question is explicit),"### Configuring JSON Key Sorting in Flask 3.x
+
+**Using Custom JSON Provider**
+To configure JSON key sorting in Flask 3.x, you can subclass `flask.json.provider.DefaultJSONProvider` and set the `sort_keys` attribute.
 
 ```python
 from flask import Flask
+from flask.json.provider import DefaultJSONProvider
+
+class CustomJSONProvider(DefaultJSONProvider):
+    pass
 
 app = Flask(__name__)
-
-@app.route(""/me"")
-def me_api():
-    user = get_current_user()
-    return {
-        ""username"": user.username,
-        ""theme"": user.theme,
-        ""image"": url_for(""user_image"", filename=user.image),
-    }
+app.json = CustomJSONProvider(app)
+app.json.sort_keys = False  # Disable sorting
 ```
 
-This will return a JSON response when the `/me` endpoint is accessed.",y
-7,"In requests, how do I send a request through a SOCKS proxy?",(the question is explicit),"To send a request through a SOCKS proxy using the `requests` library, you first need to install the necessary dependencies with:
-
-```bash
-$ python -m pip install 'requests[socks]'
-```
-
-Then, you can configure the proxy as follows:
-
-```python
-import requests
-
-proxies = {
-    'http': 'socks5://user:pass@host:port',
-    'https': 'socks5://user:pass@host:port'
-}
-
-response = requests.get('http://example.org', proxies=proxies)
-```
-
-Using the `socks5` scheme will resolve DNS on the client side. If you want to resolve domains on the proxy server, use `socks5h` instead.",y
-8,"In requests, how do I disable following redirects?",(the question is explicit),"To disable following redirects in `requests`, you can use the `allow_redirects` parameter set to `False`. Here is a short code example:
-
-```python
-import requests
-
-r = requests.get('http://github.com/', allow_redirects=False)
-
-print(r.status_code)  # Outputs: 301
-print(r.history)      # Outputs: []
-```",y
-9,How do I pass parameters?,I mean parameters in the body of a POST.,"You can pass parameters in URLs using the `params` keyword argument in the `requests` library. This allows you to provide a dictionary of key/value pairs that will be encoded into the URL's query string.
-
-Here's a short code example:
-
-```python
-payload = {'key1': 'value1', 'key2': 'value2'}
-r = requests.get('https://httpbin.org/get', params=payload)
-print(r.url)
-# Output: https://httpbin.org/get?key2=value2&key1=value1
-```",n
-10,How do I send data in a POST request?,I mean a JSON body.,"### Sending Form-Encoded Data
-To send form-encoded data in a POST request, you can pass a dictionary to the `data` argument. This data will be automatically form-encoded.
-
-```python
-payload = {'key1': 'value1', 'key2': 'value2'}
-r = requests.post('https://httpbin.org/post', data=payload)
-```
-
-### Sending Multipart-Encoded Files
-To upload files as multipart-encoded data, you can use the `files` argument. You can specify the file to upload by opening it in binary mode.
-
-```python
-files = {'file': open('report.xls', 'rb')}
-r = requests.post('https://httpbin.org/post', files=files)
-```
-
-### Sending JSON Data
-If you want to send JSON-encoded data, you can use the `json` parameter, which automatically sets the `Content-Type` header to `application/json`.
-
-```python
-import json
-payload = {'some': 'data'}
-r = requests.post('https://api.github.com/some/endpoint', json=payload)
-```
-
-### Sending Raw String Data
-You can also send raw string data directly by passing a string to the `data` argument.
-
-```python
-r = requests.post('https://httpbin.org/post', data='raw string data')
-```",y
-11,How do I verify certificates?,I mean checking the server's SSL certificate.,"### Default SSL Verification
-By default, Requests verifies SSL certificates for HTTPS requests. If the verification fails, it will raise an `SSLError`. You can simply make a request, and if the server's certificate is valid, it will succeed.
-
-```python
-import requests
-
-response = requests.get('https://github.com')  # This will succeed if the SSL certificate is valid
-```
-
-### Custom CA Bundle
-You can specify a custom CA bundle file or directory to verify the SSL certificate. This is done by passing the path to the `verify` parameter.
-
-```python
-response = requests.get('https://github.com', verify='/path/to/certfile')
-```
-
-### Environment Variables
-You can also set the `REQUESTS_CA_BUNDLE` environment variable to specify a list of trusted CAs. If this variable is not set, `CURL_CA_BUNDLE` will be used as a fallback.
-
-```bash
-export REQUESTS_CA_BUNDLE=""/path/to/cacert.pem""
-```
-
-### Ignoring SSL Verification
-If you want to ignore SSL verification (not recommended for production), you can set the `verify` parameter to `False`.
-
-```python
-response = requests.get('https://kennethreitz.org', verify=False)  # This will ignore SSL verification
-```",y
-12,How do I set headers?,I mean headers on a Flask response.,"### Setting Custom Headers in a Request
-To set custom HTTP headers for a request, you can pass a dictionary to the `headers` parameter.
-
-```python
-import requests
-
-url = 'https://api.github.com/some/endpoint'
-headers = {'user-agent': 'my-app/0.0.1'}
-
-r = requests.get(url, headers=headers)
-```
-
-### Using an OrderedDict for Header Ordering
-If you need to provide headers in a specific order, you can use an `OrderedDict` when passing headers. However, be aware that default headers will still take precedence in ordering.
-
-```python
-from collections import OrderedDict
-import requests
-
-url = 'https://api.github.com/some/endpoint'
-headers = OrderedDict([
-    ('x-first-header', 'value1'),
-    ('x-second-header', 'value2')
-])
-
-r = requests.get(url, headers=headers)
-```
-
-### Setting Default Headers with a Session
-You can set default headers for all requests made from a `Session` object by updating the `Session.headers` attribute with an `OrderedDict`.
-
-```python
-from collections import OrderedDict
-import requests
-
-s = requests.Session()
-s.headers.update(OrderedDict([
-    ('x-default-header', 'value1'),
-    ('x-another-header', 'value2')
-]))
-
-r = s.get('https://api.github.com/some/endpoint')
-```",n
-13,How do I store information between requests?,I mean one-time messages shown on the next page.,"To store information between requests in Flask, you can use the `session` object. You need to set a secret key for your application to use sessions securely. Here's a simple example:
-
-```python
-from flask import Flask, session, request, redirect, url_for
-
-app = Flask(__name__)
-app.secret_key = b'_5#y2L""F4Q8z\n\xec]/'  # Set the secret key
-
-@app.route('/')
-def index():
-    if 'username' in session:
-        return f'Logged in as {session[""username""]}'
-    return 'You are not logged in'
-
-@app.route('/login', methods=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        session['username'] = request.form['username']  # Store username in session
-        return redirect(url_for('index'))
-    return '''
-        <form method=""post"">
-            <p><input type=text name=username>
-            <p><input type=submit value=Login>
-        </form>
-    '''
-
-@app.route('/logout')
-def logout():
-    session.pop('username', None)  # Remove username from session
-    return redirect(url_for('index'))
-```
-
-In this example, the username is stored in the session when the user logs in and can be accessed in subsequent requests.",n
-14,How do I view the headers?,I mean the headers the server sent back.,"You can view the headers sent back by the server using the `headers` attribute of the `Response` object returned by the `requests` library. Here's a simple example:
-
-```python
-import requests
-
-r = requests.get('https://en.wikipedia.org/wiki/Monty_Python')
-print(r.headers)
-```
-
-This will output a dictionary containing the server's response headers. For example:
-
-```python
-{
-    'content-length': '56170',
-    'content-type': 'text/html; charset=UTF-8',
-    ...
-}
-```",y
-15,How do I stream data?,I mean sending a chunk-encoded request body.,"To stream data using the `requests` library, you can set the `stream` parameter to `True` when making a request. For example, to stream data from a URL, you can use the following code:
-
-```python
-import json
-import requests
-
-r = requests.get('https://httpbin.org/stream/20', stream=True)
-
-for line in r.iter_lines():
-    if line:
-        decoded_line = line.decode('utf-8')
-        print(json.loads(decoded_line))
-```
-
-This allows you to iterate over the response as it is received, processing each line without loading the entire response into memory.",n
+**Note:** The `app.json_encoder` and `JSON_SORT_KEYS` options from previous versions are no longer available in Flask 3.x.",

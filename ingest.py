@@ -1,17 +1,28 @@
-"""ingest.py: lettura di file reali (.pdf, .docx, .md, .txt, .rst, .csv) e taglio in chunk con metadati."""
+"""ingest.py: lettura file reali (.pdf, .docx, .md, .txt, .rst, .csv), chunking e rilevamento automatico versioni."""
 import glob, io, os, re
 
 SUPPORTED_EXTS = (".txt", ".md", ".rst", ".csv", ".pdf", ".docx")
 HEAD_RST = re.compile(r"^([=\-~^\"`#*])\1{2,}$")
+LEGACY_WORDS = ("old", "legacy", "outdated", "deprecated", "obsolete", "vecchio", "obsoleto")
+
+
+def _pdf_meta_year(raw_bytes):
+    try:
+        from pypdf import PdfReader
+        meta = PdfReader(io.BytesIO(raw_bytes)).metadata or {}
+        for k in ("/CreationDate", "/ModDate"):
+            m = re.search(r"(199\d|20[0-3]\d)", str(meta.get(k, "")))
+            if m:
+                return int(m.group(1))
+    except Exception:
+        pass
+    return 0
 
 
 def extract_text(raw_bytes, filename):
-    """Estrae il testo da byte di file di formato diverso."""
     ext = os.path.splitext(filename)[1].lower()
-
     if ext in (".txt", ".md", ".rst", ".csv", ".log"):
         return raw_bytes.decode("utf-8", errors="replace")
-
     if ext == ".pdf":
         try:
             from pypdf import PdfReader
@@ -26,7 +37,6 @@ def extract_text(raw_bytes, filename):
         if not pages:
             raise RuntimeError(f"Nessun testo estraibile da '{filename}' (PDF vuoto o scansionato senza OCR).")
         return "\n\n".join(pages)
-
     if ext == ".docx":
         try:
             import docx
@@ -34,12 +44,78 @@ def extract_text(raw_bytes, filename):
             raise RuntimeError("Per leggere file .docx installa python-docx: pip install python-docx") from e
         doc = docx.Document(io.BytesIO(raw_bytes))
         return "\n\n".join(p.text for p in doc.paragraphs if p.text.strip())
-
     raise RuntimeError(f"Formato non supportato: {ext}")
 
 
+def _clean_for_tokens(s):
+    return re.sub(r"[_\-]+", " ", s.lower())
+
+
+def _group_key(name):
+    s = _clean_for_tokens(os.path.splitext(os.path.basename(name))[0])
+    s = re.sub(r"\b(199\d|20[0-3]\d)\b", " ", s)
+    s = re.sub(r"\bv\d+(?:\.\d+)*\b", " ", s)
+    s = re.sub(r"\b(" + "|".join(LEGACY_WORDS) + r"|current|new|latest|final|draft)\b", " ", s)
+    s = re.sub(r"[^a-zà-ÿ0-9]+", " ", s).strip()
+    return s or os.path.splitext(os.path.basename(name))[0].lower()
+
+
+def _detect_signals(raw_bytes, filename, text, manual_year=""):
+    fname_clean = _clean_for_tokens(os.path.basename(filename))
+    legacy_hint = any(re.search(rf"\b{w}\b", fname_clean) for w in LEGACY_WORDS)
+
+    year = int(manual_year) if str(manual_year).strip().isdigit() else 0
+    if not year:
+        m = re.search(r"\b(199\d|20[0-3]\d)\b", fname_clean)
+        if m:
+            year = int(m.group(1))
+    if not year:
+        head = _clean_for_tokens(text[:2500])
+        years = [int(y) for y in re.findall(r"\b(199\d|20[0-3]\d)\b", head)]
+        if years:
+            year = max(years) if len(years) <= 3 else years[0]
+    if not year and filename.lower().endswith(".pdf"):
+        year = _pdf_meta_year(raw_bytes)
+
+    vm = re.search(r"\bv(\d+(?:\.\d+)*)\b", fname_clean) or re.search(r"\bversion\s+(\d+(?:\.\d+)*)\b", text[:1500].lower())
+    ver = tuple(int(x) for x in vm.group(1).split(".")) if vm else (0,)
+    return year, ver, legacy_hint
+
+
+def resolve_items(items):
+    """Risolve stato ('current'|'outdated') e anno per ogni file (rispettando le scelte manuali)."""
+    prepared = []
+    for it in items:
+        text = extract_text(it["data"], it["name"])
+        year, ver, legacy_hint = _detect_signals(it["data"], it["name"], text, it.get("year", ""))
+        group = _group_key(it.get("topic") or it["name"])
+        prepared.append(dict(it, text=text, det_year=year, det_ver=ver, legacy_hint=legacy_hint, group=group))
+
+    groups = {}
+    for p in prepared:
+        groups.setdefault(p["group"], []).append(p)
+
+    out = []
+    for p in prepared:
+        req_status = p.get("status", "auto")
+        if req_status in ("current", "outdated"):
+            final_status = req_status
+        else:
+            peers = groups[p["group"]]
+            keys = [(x["det_year"], x["det_ver"]) for x in peers if x["det_year"] > 0 or x["det_ver"] > (0,)]
+            my_key = (p["det_year"], p["det_ver"])
+            if p["legacy_hint"]:
+                final_status = "outdated"
+            elif len(set(keys)) >= 2 and my_key > (0, (0,)) and my_key < max(keys):
+                final_status = "outdated"
+            else:
+                final_status = "current"
+        final_year = str(p.get("year") or (p["det_year"] if p["det_year"] else "")).strip()
+        out.append(dict(p, status=final_status, year=final_year))
+    return out
+
+
 def _window_split(text, max_chars=1200, overlap=200):
-    """Taglia testi lunghi senza a-capo doppi mantenendo overlap tra blocchi consecutivi."""
     out, start, n = [], 0, len(text)
     overlap = min(overlap, max_chars // 2)
     while start < n:
@@ -60,7 +136,6 @@ def _window_split(text, max_chars=1200, overlap=200):
 
 
 def split_paragraphs(body, max_chars=1200, overlap=200):
-    """Raggruppa paragrafi fino a max_chars con leggera sovrapposizione ai bordi."""
     parts, cur = [], ""
     for para in re.split(r"\n\s*\n", body):
         para = para.strip()
@@ -112,14 +187,14 @@ def split_sections_markdown(text):
     return sections or [("", text.strip())]
 
 
-def chunk_document(raw_bytes, filename, topic="", status="current", year="", max_chars=1200, overlap=200):
-    """Converte un file in chunk pronti per rag.Index."""
-    text = extract_text(raw_bytes, filename)
+def chunk_resolved(item, max_chars=1200, overlap=200):
+    filename, text = item["name"], item["text"]
     ext = os.path.splitext(filename)[1].lower()
     base = os.path.splitext(os.path.basename(filename))[0]
-    lib = (topic or base).strip()
+    lib = (item.get("topic") or _group_key(base)).strip()
+    status, year = item["status"], item["year"]
     state_label = "OUTDATED" if status == "outdated" else "CURRENT"
-    tag = f"{lib} | {state_label} ({year.strip()})" if year and year.strip() else f"{lib} | {state_label}"
+    tag = f"{lib} | {state_label} ({year})" if year else f"{lib} | {state_label}"
 
     if ext == ".rst":
         secs = split_sections_rst(text)
@@ -136,33 +211,26 @@ def chunk_document(raw_bytes, filename, topic="", status="current", year="", max
                 continue
             chunks.append(dict(
                 lib=lib, file=filename, title=sec_title,
-                status=status, year=year.strip(),
+                status=status, year=year,
                 text=f"[{tag}] {sec_title}\n{piece}",
             ))
     return chunks
 
 
 def load_uploaded_items(items):
-    """items: lista di {name, data, topic, status, year}."""
+    resolved = resolve_items(items)
     out = []
-    for it in items:
-        out.extend(chunk_document(
-            raw_bytes=it["data"], filename=it["name"],
-            topic=it.get("topic", ""), status=it.get("status", "current"), year=it.get("year", ""),
-        ))
+    for r in resolved:
+        out.extend(chunk_resolved(r))
     return out
 
 
 def load_folder(folder):
-    """Legge tutti i file supportati da una cartella locale (es. 'uploads')."""
-    out = []
     if not os.path.isdir(folder):
-        return out
+        return []
+    items = []
     for path in sorted(glob.glob(os.path.join(folder, "*"))):
-        ext = os.path.splitext(path)[1].lower()
-        if os.path.isfile(path) and ext in SUPPORTED_EXTS:
-            name = os.path.basename(path)
-            status = "outdated" if "outdated" in name.lower() or "old" in name.lower() else "current"
+        if os.path.isfile(path) and os.path.splitext(path)[1].lower() in SUPPORTED_EXTS:
             with open(path, "rb") as f:
-                out.extend(chunk_document(f.read(), name, status=status))
-    return out
+                items.append(dict(name=os.path.basename(path), data=f.read(), status="auto"))
+    return load_uploaded_items(items)
