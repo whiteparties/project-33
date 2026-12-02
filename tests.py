@@ -1,5 +1,17 @@
 """python tests.py: sanity checks, no LLM needed."""
-import build_dataset, calibrate, evaluate, rag, review
+import build_dataset, calibrate, evaluate, rag, review, ingest
+
+up = ingest.load_uploaded_items([
+    dict(name="reg_2022.txt", data=b"La scadenza delle tasse universitarie e il 15 ottobre.", topic="tasse", status="outdated", year="2022"),
+    dict(name="reg_2025.txt", data=b"La scadenza delle tasse universitarie e il 30 novembre.", topic="tasse", status="current", year="2025"),
+])
+uidx = rag.Index(include_builtin=False, custom_chunks=up, min_score=0.05)
+rag.MOCK = True
+abstain_res = rag.agent("Qual e la ricetta della pizza?", "", uidx, general=True)
+assert abstain_res["abstained"] is True
+out_up = rag.agent("Quando scadono le tasse universitarie?", "", uidx, general=True)
+assert out_up["outdated"] is True and "30 novembre" in out_up["passages"][0]["text"]
+rag.MOCK = False
 
 # keyword matching ignores case/whitespace and supports "a|b"
 assert evaluate.has("use `requests.Session( )` to keep Cookies", ["session(", "cookies"])

@@ -1,6 +1,6 @@
-"""python evaluate.py --retrieval [--suite clarify|outdated|all]
+"""python evaluate.py --retrieval [--suite clarify|outdated|all] [--retriever tfidf|embed|hybrid]
+python evaluate.py --suite clarify --retriever embed
 python evaluate.py --mock --suite all
-python evaluate.py --suite outdated
 python evaluate.py --table [DIR]"""
 import argparse, json, os, re
 from concurrent.futures import ThreadPoolExecutor
@@ -147,7 +147,7 @@ def run(data, idx, mode):
 def show_info(d):
     try:
         i = json.load(open(os.path.join(d, "info.json"), encoding="utf-8"))
-        print(f"Modello: {i['model']} | passaggi: k={i['k']} | effort: {i['effort'] or 'default'} | casi: {i['cases']}")
+        print(f"Modello: {i['model']} | retriever: {i.get('retriever', 'tfidf')} | passaggi: k={i['k']} | effort: {i['effort'] or 'default'} | casi: {i['cases']}")
     except OSError:
         pass
 
@@ -160,23 +160,29 @@ def retrieval_report(data, idx):
         d["keywords"]
     )
     n = lambda xs, f: frac(sum(map(f, xs)), len(xs))
+    miss = lambda xs, f: [d["id"] for d in xs if not f(d)]
     if clr:
         amb, ctl = [d for d in clr if d["ambiguous"]], [d for d in clr if not d["ambiguous"]]
-        print(f"PASSAGGIO GIUSTO TRA I {rag.K} RECUPERATI - CHIARIMENTO (senza LLM)")
-        print(f"  ambigue, solo la domanda            {n(amb, lambda d: hit(d['question'], d))}")
-        print(f"  ambigue, dopo il chiarimento        {n(amb, lambda d: hit(d['question'] + ' ' + d['reply'], d))}")
-        print(f"  controlli, solo la domanda          {n(ctl, lambda d: hit(d['question'], d))}")
+        f_q = lambda d: hit(d["question"], d)
+        f_c = lambda d: hit(d["question"] + " " + d["reply"], d)
+        print(f"PASSAGGIO GIUSTO TRA I {rag.K} RECUPERATI - CHIARIMENTO ({idx.retriever}, senza LLM)")
+        print(f"  ambigue, solo la domanda            {n(amb, f_q)}  mancati: {miss(amb, f_q)}")
+        print(f"  ambigue, dopo il chiarimento        {n(amb, f_c)}  mancati: {miss(amb, f_c)}")
+        print(f"  controlli, solo la domanda          {n(ctl, f_q)}  mancati: {miss(ctl, f_q)}")
     if out:
         o_pos, o_ctl = [d for d in out if d["outdated"]], [d for d in out if not d["outdated"]]
-        print(f"\nPASSAGGIO CURRENT GIUSTO TRA I {rag.K} RECUPERATI - OBSOLESCENZA (senza LLM)")
-        print(f"  casi obsoleti, retrieval misto      {n(o_pos, lambda d: hit(d['question'], d))}")
-        print(f"  casi obsoleti, filtro status=current{n(o_pos, lambda d: hit(d['question'], d, status='current'))}")
-        print(f"  controlli correnti, retrieval misto {n(o_ctl, lambda d: hit(d['question'], d))}")
+        f_m = lambda d: hit(d["question"], d)
+        f_cur = lambda d: hit(d["question"], d, status="current")
+        print(f"\nPASSAGGIO CURRENT GIUSTO TRA I {rag.K} RECUPERATI - OBSOLESCENZA ({idx.retriever}, senza LLM)")
+        print(f"  casi obsoleti, retrieval misto      {n(o_pos, f_m)}  mancati: {miss(o_pos, f_m)}")
+        print(f"  casi obsoleti, filtro status=current{n(o_pos, f_cur)}  mancati: {miss(o_pos, f_cur)}")
+        print(f"  controlli correnti, retrieval misto {n(o_ctl, f_m)}  mancati: {miss(o_ctl, f_m)}")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", choices=["clarify", "outdated", "all"], default="clarify")
+    ap.add_argument("--retriever", choices=["tfidf", "embed", "hybrid"], default=os.environ.get("RAG_RETRIEVER", "tfidf"))
     ap.add_argument("--retrieval", action="store_true")
     ap.add_argument("--mock", action="store_true")
     ap.add_argument("--limit", type=int)
@@ -187,12 +193,12 @@ if __name__ == "__main__":
         show_info(d)
         table({m: [json.loads(l) for l in open(os.path.join(d, f"{m}.jsonl"), encoding="utf-8")] for m in MODES})
         raise SystemExit
+    rag.MOCK = a.mock
     data = load(a.suite)[: a.limit]
-    idx = rag.Index(include_versioned=(a.suite in ("outdated", "all")))
+    idx = rag.Index(include_versioned=(a.suite in ("outdated", "all")), retriever=a.retriever)
     if a.retrieval:
         retrieval_report(data, idx)
         raise SystemExit
-    rag.MOCK = a.mock
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     results = {}
     for mode in MODES:
@@ -203,7 +209,7 @@ if __name__ == "__main__":
     if a.mock:
         print("\nMOCK: prova offline della pipeline, NON è un risultato")
     else:
-        info = dict(model=rag.MODEL, k=rag.K, effort=rag.EFFORT.get("reasoning_effort"), cases=len(data))
+        info = dict(model=rag.MODEL, retriever=idx.retriever, k=rag.K, effort=rag.EFFORT.get("reasoning_effort"), cases=len(data))
         json.dump(info, open(os.path.join(HERE, "results", "info.json"), "w", encoding="utf-8"))
         print()
         show_info(os.path.join(HERE, "results"))

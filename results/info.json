@@ -1,1 +1,1 @@
-{"model": "gpt-4o-mini", "k": 5, "effort": null, "cases": 50}
+{"model": "gpt-4o-mini", "retriever": "tfidf", "k": 5, "effort": null, "cases": 50}

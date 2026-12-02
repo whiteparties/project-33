@@ -147,10 +147,12 @@ Le tre strategie vengono valutate tramite evaluate.py, usando
   direct                            Risponde utilizzando direttamente i
 passaggi recuperati.
 
-  all                               Utilizza tutti i passaggi
+  all                               
+  Utilizza tutti i passaggi
 recuperati, senza la gestione
 agentica della decisione.
-agent                             Decide se rispondere, chiedere un
+agent                            
+ Decide se rispondere, chiedere un
 chiarimento o gestire informazioni
 obsolete; può effettuare un nuovo
 recupero mirato.
